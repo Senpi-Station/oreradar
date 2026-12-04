@@ -51,6 +51,7 @@ a normal Fabric mod.
 /oreradar ore <name> <on|off>         per-ore toggle
 /oreradar rescan                      force immediate re-scan
 /oreradar mode <seed|loaded>          switch scan mode
+/oreradar seed [value|clear]          show / save / forget the seed for this world or server
 /oreradar list                        print ore counts in range
 ```
 

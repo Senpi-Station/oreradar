@@ -43,6 +43,7 @@ public final class OreRadarConfig {
     public boolean hudAtTop = true;
     public Map<String, Boolean> ores = new HashMap<>();
     public Map<String, Integer> colors = new HashMap<>();   // 0xRRGGBB overrides
+    public Map<String, Long> seeds = new HashMap<>();       // world key (see WorldKey) -> remembered seed
 
     public int getDistance() { return clamp(distance, DISTANCE_MIN, DISTANCE_MAX); }
 
@@ -76,6 +77,13 @@ public final class OreRadarConfig {
         return c != null ? c : type.color;
     }
 
+    /** Remembered seed for a world/server key, or null. */
+    public Long getSeed(String worldKey) { return worldKey == null ? null : seeds.get(worldKey); }
+
+    public void setSeed(String worldKey, long seed) { seeds.put(worldKey, seed); }
+
+    public void clearSeed(String worldKey) { seeds.remove(worldKey); }
+
     /** Loads over this instance; keeps defaults if the file is missing or unreadable. */
     public void load(Path file) {
         if (!Files.isRegularFile(file)) return;
@@ -89,6 +97,7 @@ public final class OreRadarConfig {
         }
         if (ores == null) ores = new HashMap<>();
         if (colors == null) colors = new HashMap<>();
+        if (seeds == null) seeds = new HashMap<>();
         validate();
     }
 
@@ -115,6 +124,7 @@ public final class OreRadarConfig {
         maxBoxes = clamp(maxBoxes, 0, 5000);
         colors.values().removeIf(c -> c == null || c < 0 || c > 0xFFFFFF);
         ores.values().removeIf(v -> v == null);
+        seeds.values().removeIf(v -> v == null);
     }
 
     private static int clamp(int v, int min, int max) { return Math.max(min, Math.min(max, v)); }

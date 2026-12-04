@@ -42,6 +42,8 @@ public final class HudRenderer {
 
         String mode = scanner.currentMode() == OreScanner.Mode.SEED ? "Seed Mode" : "Loaded Chunks Mode";
         lines.add("Ore Radar - " + mode + " - Distance: " + config.getDistance());
+        String key = com.senpi.oreradar.scan.WorldKey.current();
+        if (key != null && config.getSeed(key) != null) lines.add("Seed saved for this world");
         if (scanner.isScanning()) lines.add("Scanning...");
 
         List<OreInfo> near = scanner.getNearbyOres();

@@ -7,6 +7,8 @@ import com.senpi.oreradar.OreRadarClient;
 import com.senpi.oreradar.config.OreRadarConfig;
 import com.senpi.oreradar.scan.OreInfo;
 import com.senpi.oreradar.scan.OreType;
+import com.senpi.oreradar.scan.SeedParser;
+import com.senpi.oreradar.scan.WorldKey;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
@@ -14,6 +16,7 @@ import net.minecraft.network.chat.Component;
 
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.OptionalLong;
 
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.argument;
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
@@ -44,6 +47,10 @@ public final class OreRadarCommands {
                             return reply(ctx, "Rescan scheduled");
                         }))
                         .then(literal("mode").then(argument("mode", StringArgumentType.word()).executes(OreRadarCommands::setMode)))
+                        .then(literal("seed")
+                                .executes(OreRadarCommands::showSeed)
+                                .then(literal("clear").executes(OreRadarCommands::clearSeed))
+                                .then(argument("value", StringArgumentType.greedyString()).executes(OreRadarCommands::setSeed)))
                         .then(literal("list").executes(OreRadarCommands::list))));
     }
 
@@ -70,6 +77,33 @@ public final class OreRadarCommands {
         OreRadarClient.getConfig().seedMode = seed;
         OreRadarClient.saveConfig();
         return reply(ctx, "Mode: " + (seed ? "seed" : "loaded"));
+    }
+
+    private static int showSeed(CommandContext<FabricClientCommandSource> ctx) {
+        String key = WorldKey.current();
+        if (key == null) return reply(ctx, "Join a world or server first");
+        Long seed = OreRadarClient.getConfig().getSeed(key);
+        return reply(ctx, seed == null ? "No seed saved for " + key : "Seed for " + key + ": " + seed);
+    }
+
+    private static int setSeed(CommandContext<FabricClientCommandSource> ctx) {
+        String key = WorldKey.current();
+        if (key == null) return reply(ctx, "Join a world or server first");
+        OptionalLong seed = SeedParser.parse(StringArgumentType.getString(ctx, "value"));
+        if (seed.isEmpty()) return reply(ctx, "Enter a number or text");
+        OreRadarClient.getConfig().setSeed(key, seed.getAsLong());
+        OreRadarClient.saveConfig();
+        OreRadarClient.getScanner().forceRescanNow();
+        return reply(ctx, "Seed saved for " + key + ": " + seed.getAsLong());
+    }
+
+    private static int clearSeed(CommandContext<FabricClientCommandSource> ctx) {
+        String key = WorldKey.current();
+        if (key == null) return reply(ctx, "Join a world or server first");
+        OreRadarClient.getConfig().clearSeed(key);
+        OreRadarClient.saveConfig();
+        OreRadarClient.getScanner().forceRescanNow();
+        return reply(ctx, "Seed cleared for " + key);
     }
 
     private static int list(CommandContext<FabricClientCommandSource> ctx) {
