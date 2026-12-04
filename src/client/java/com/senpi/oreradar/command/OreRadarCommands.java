@@ -1,0 +1,94 @@
+package com.senpi.oreradar.command;
+
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import com.senpi.oreradar.OreRadarClient;
+import com.senpi.oreradar.config.OreRadarConfig;
+import com.senpi.oreradar.scan.OreInfo;
+import com.senpi.oreradar.scan.OreType;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.minecraft.network.chat.Component;
+
+import java.util.EnumMap;
+import java.util.Map;
+
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.argument;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
+
+/** /oreradar client commands. */
+public final class OreRadarCommands {
+    private OreRadarCommands() {}
+
+    public static void register() {
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(
+                literal("oreradar")
+                        .then(literal("toggle").executes(ctx -> {
+                            OreRadarConfig c = OreRadarClient.getConfig();
+                            c.enabled = !c.enabled;
+                            OreRadarClient.saveConfig();
+                            return reply(ctx, "Ore Radar " + (c.enabled ? "enabled" : "disabled"));
+                        }))
+                        .then(literal("distance").then(argument("blocks", IntegerArgumentType.integer(OreRadarConfig.DISTANCE_MIN, OreRadarConfig.DISTANCE_MAX))
+                                .executes(ctx -> {
+                                    OreRadarClient.getConfig().setDistance(IntegerArgumentType.getInteger(ctx, "blocks"));
+                                    OreRadarClient.saveConfig();
+                                    return reply(ctx, "Distance: " + OreRadarClient.getConfig().getDistance());
+                                })))
+                        .then(literal("ore").then(argument("name", StringArgumentType.word())
+                                .then(argument("state", StringArgumentType.word()).executes(OreRadarCommands::setOre))))
+                        .then(literal("rescan").executes(ctx -> {
+                            OreRadarClient.getScanner().forceRescanNow();
+                            return reply(ctx, "Rescan scheduled");
+                        }))
+                        .then(literal("mode").then(argument("mode", StringArgumentType.word()).executes(OreRadarCommands::setMode)))
+                        .then(literal("list").executes(OreRadarCommands::list))));
+    }
+
+    private static int setOre(CommandContext<FabricClientCommandSource> ctx) {
+        String name = StringArgumentType.getString(ctx, "name");
+        String state = StringArgumentType.getString(ctx, "state");
+        OreType type = OreType.byId(name);
+        if (type == null) return reply(ctx, "Unknown ore '" + name + "'. Valid: " + validOres());
+        boolean on;
+        if ("on".equalsIgnoreCase(state)) on = true;
+        else if ("off".equalsIgnoreCase(state)) on = false;
+        else return reply(ctx, "State must be 'on' or 'off'");
+        OreRadarClient.getConfig().setOreEnabled(type, on);
+        OreRadarClient.saveConfig();
+        return reply(ctx, type.id + ": " + (on ? "on" : "off"));
+    }
+
+    private static int setMode(CommandContext<FabricClientCommandSource> ctx) {
+        String m = StringArgumentType.getString(ctx, "mode");
+        boolean seed;
+        if ("seed".equalsIgnoreCase(m)) seed = true;
+        else if ("loaded".equalsIgnoreCase(m)) seed = false;
+        else return reply(ctx, "Mode must be 'seed' or 'loaded'");
+        OreRadarClient.getConfig().seedMode = seed;
+        OreRadarClient.saveConfig();
+        return reply(ctx, "Mode: " + (seed ? "seed" : "loaded"));
+    }
+
+    private static int list(CommandContext<FabricClientCommandSource> ctx) {
+        if (!OreRadarClient.getScanner().isAllowed()) return reply(ctx, "Disabled on multiplayer servers (see disableOnMultiplayer)");
+        Map<OreType, Integer> counts = new EnumMap<>(OreType.class);
+        for (OreInfo info : OreRadarClient.getScanner().getNearbyOres()) counts.merge(info.type(), 1, Integer::sum);
+        StringBuilder sb = new StringBuilder("Ores in range:");
+        for (OreType t : OreType.values()) sb.append(' ').append(t.id).append('=').append(counts.getOrDefault(t, 0));
+        return reply(ctx, sb.toString());
+    }
+
+    private static String validOres() {
+        StringBuilder sb = new StringBuilder();
+        for (OreType t : OreType.values()) sb.append(sb.isEmpty() ? "" : ", ").append(t.id);
+        return sb.toString();
+    }
+
+    private static int reply(CommandContext<FabricClientCommandSource> ctx, String msg) {
+        ctx.getSource().sendFeedback(Component.literal("[Ore Radar] " + msg));
+        return 1;
+    }
+}

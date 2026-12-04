@@ -1,0 +1,21 @@
+{
+  "title.oreradar.config": "Ore Radar Settings",
+  "key.oreradar.toggle": "Toggle Ore Radar",
+  "key.oreradar.open_config": "Open Ore Radar Config",
+  "key.oreradar.rescan": "Force Ore Radar Rescan",
+  "ore.oreradar.coal": "Coal",
+  "ore.oreradar.iron": "Iron",
+  "ore.oreradar.copper": "Copper",
+  "ore.oreradar.gold": "Gold",
+  "ore.oreradar.redstone": "Redstone",
+  "ore.oreradar.lapis": "Lapis",
+  "ore.oreradar.diamond": "Diamond",
+  "ore.oreradar.emerald": "Emerald",
+  "ore.oreradar.nether_quartz": "Nether Quartz",
+  "ore.oreradar.nether_gold": "Nether Gold",
+  "ore.oreradar.ancient_debris": "Ancient Debris",
+  "hud.oreradar.mode_seed": "Seed Mode",
+  "hud.oreradar.mode_loaded": "Loaded Chunks Mode",
+  "hud.oreradar.ores_in_range": "Ores in range: %s",
+  "title.oreradar.limit_y": "Limit to Y window"
+}

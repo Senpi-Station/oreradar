@@ -1,0 +1,41 @@
+plugins {
+    // Non-obfuscated Minecraft (26.1+) uses this plugin id (Fabric docs, Loom page).
+    // Loom 1.17 is what the Fabric 26.2 announcement lists; bump if a newer one exists.
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+group = "com.senpi.oreradar"
+base.archivesName = "oreradar"
+version = "1.0.0"
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+}
+
+loom {
+    // Needed for the src/client source set used by this project.
+    splitEnvironmentSourceSets()
+    mods {
+        oreradar {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release.set(25)
+}
+
+processResources {
+    inputs.property "version", project.version
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version
+    }
+}

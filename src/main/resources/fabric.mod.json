@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "oreradar",
+  "version": "${version}",
+  "name": "Ore Radar",
+  "description": "Client-side ore finder with through-wall highlighting. Intended for singleplayer/LAN.",
+  "authors": ["Senpi"],
+  "license": "MIT",
+  "icon": "assets/oreradar/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.senpi.oreradar.OreRadarClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.1",
+    "minecraft": "~26.2",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
