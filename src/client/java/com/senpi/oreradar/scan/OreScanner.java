@@ -1,5 +1,6 @@
 package com.senpi.oreradar.scan;
 
+import com.senpi.oreradar.OreRadarClient;
 import com.senpi.oreradar.config.OreRadarConfig;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import net.minecraft.client.Minecraft;
@@ -12,6 +13,7 @@ import net.minecraft.world.level.chunk.status.ChunkStatus;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.OptionalLong;
 
 /**
  * Orchestrates scanning. All state is client-thread only.
@@ -19,6 +21,10 @@ import java.util.Objects;
  * Fairness gate: when {@code disableOnMultiplayer} is on (default) NOTHING runs
  * unless the client hosts an integrated server - this covers both scan modes,
  * the cached results handed to the renderer/HUD, and commands.
+ *
+ * Multiplayer seed mode: when {@code disableOnMultiplayer} is off and the player
+ * has saved a seed for the current server via {@code /oreradar seed <value>},
+ * seed mode is available client-side (best-effort; see {@link ClientSeedScanner}).
  */
 public final class OreScanner {
     public enum Mode { SEED, LOADED }
@@ -47,9 +53,18 @@ public final class OreScanner {
         this.config = config;
     }
 
-    /** Seed mode needs the integrated server; otherwise we fall back to loaded chunks. */
+    /**
+     * Seed mode needs the integrated server; on multiplayer with a remembered seed,
+     * client-side seed scanning is used instead (best-effort).
+     */
     public Mode currentMode() {
-        return config.seedMode && mc.getSingleplayerServer() != null ? Mode.SEED : Mode.LOADED;
+        if (config.seedMode) {
+            if (mc.getSingleplayerServer() != null) return Mode.SEED;
+            // On multiplayer, seed mode is available when a seed is saved for this server.
+            OptionalLong seed = currentSeed();
+            if (seed.isPresent()) return Mode.SEED;
+        }
+        return Mode.LOADED;
     }
 
     public boolean isScanning() { return seedScanner.hasPending(); }
@@ -59,6 +74,14 @@ public final class OreScanner {
     /** True when the gate allows scanning/rendering right now. */
     public boolean isAllowed() {
         return !config.disableOnMultiplayer || mc.getSingleplayerServer() != null;
+    }
+
+    /** Remembered seed for the current world/server, or empty if none saved. */
+    private OptionalLong currentSeed() {
+        String key = WorldKey.current();
+        if (key == null) return OptionalLong.empty();
+        Long seed = OreRadarClient.getConfig().getSeed(key);
+        return seed == null ? OptionalLong.empty() : OptionalLong.of(seed);
     }
 
     /** Ores to draw / list: sorted nearest first. Rebuilt at most a few times per second. */
@@ -93,7 +116,10 @@ public final class OreScanner {
             moved = true;
         }
         if (moved) startScan(pos, seed, range);
-        if (seed) seedScanner.pump(cache, config.chunksPerTick, config.scanTimeBudgetMs, range[0], range[1]);
+        if (seed) {
+            OptionalLong currentSeed = currentSeed();
+            seedScanner.pump(cache, config.chunksPerTick, config.scanTimeBudgetMs, range[0], range[1], currentSeed);
+        }
 
         refreshNearby(pos);
     }

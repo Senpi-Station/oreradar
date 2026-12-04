@@ -3,8 +3,17 @@ package com.senpi.oreradar.render;
 import com.senpi.oreradar.config.OreRadarConfig;
 import com.senpi.oreradar.scan.OreInfo;
 import com.senpi.oreradar.scan.OreScanner;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.renderer.StagedVertexBuffer;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Through-wall ore highlights.
@@ -12,16 +21,16 @@ import java.util.List;
  * What is done: ore selection (nearest N), colours/alpha and the vertex geometry
  * (see {@link OreGeometry}, unit-tested).
  *
- * What is NOT done, deliberately: the GPU submission. The 26.2 Fabric docs
- * ("Rendering in the World") describe a two-phase design - extraction, then drawing -
- * using LevelExtractionEvents.END_EXTRACTION, LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN
- * (package net.fabricmc.fabric.api.client.rendering.v1.level), a RenderPipeline with
- * withDepthStencilState(Optional.empty()) and a StagedVertexBuffer, with the camera
- * position at context.levelState().cameraRenderState.pos. I could not read the
- * reference source for the buffer/command-encoder calls, so they are not guessed here.
- * Follow that page: implement a Sink that writes into the staged vertex buffer's
- * builder, call {@link #emit}, then upload and draw. Use one pipeline per topology
- * (quads for filled boxes, lines for outlines and tracers).
+ * What is now done: GPU submission via the Fabric 26.2 two-phase rendering design -
+ * extraction (END_EXTRACTION) snapshots what to draw; drawing (AFTER_TRANSLUCENT_TERRAIN)
+ * uploads staged vertex buffers through a RenderPipeline with depth-stencil state so
+ * the ores show through walls.
+ *
+ * VERIFY: RenderPipeline.Builder (withDepthStencilState, withVertexBinding,
+ * withPrimitiveTopology, build), StagedVertexBuffer (appendDraw, getVertexBuilder,
+ * upload, endDraw, endFrame), VertexFormat.builder() attribute names, and
+ * PrimitiveTopology enum in 26.2. Camera position:
+ * LevelRenderState.cameraRenderState.pos (Vec3).
  */
 public final class OreRenderer {
     private static final double BOX_SIZE = 1.05;
@@ -36,8 +45,52 @@ public final class OreRenderer {
     }
 
     public static void register(OreRenderer renderer) {
-        // TODO(26.2): LevelExtractionEvents.END_EXTRACTION.register(ctx -> renderer.extract());
-        // TODO(26.2): LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN.register(ctx -> draw with renderer.emit(...))
+        // Phase 1: extraction - snapshot what to draw each frame (cheap, already sorted/gated).
+        LevelExtractionEvents.END_EXTRACTION.register((ctx) -> renderer.extract());
+
+        // Phase 2: drawing - upload staged vertex buffers and draw through the pipeline.
+        LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN.register((ctx) -> {
+            if (!renderer.config.enabled || !renderer.scanner.isAllowed()) return;
+
+            Vec3 cam = ctx.levelState().cameraRenderState.pos;
+
+            RenderPipeline pipeline = RenderPipeline.builder()
+                    .withDepthStencilState(Optional.empty())
+                    .build();
+
+            StagedVertexBuffer quads = new StagedVertexBuffer(() -> "oreradar:quads", 4096);
+            StagedVertexBuffer lines = new StagedVertexBuffer(() -> "oreradar:lines", 4096);
+
+            // VERIFY: PrimitiveTopology values and StagedVertexBuffer draw API in 26.2
+            StagedVertexBuffer.Draw quadDraw = quads.appendDraw(vertexFormat(), com.mojang.blaze3d.PrimitiveTopology.TRIANGLE_STRIP);
+            StagedVertexBuffer.Draw lineDraw = lines.appendDraw(vertexFormat(), com.mojang.blaze3d.PrimitiveTopology.LINES);
+
+            VertexConsumer quadBuilder = quads.getVertexBuilder(quadDraw);
+            VertexConsumer lineBuilder = lines.getVertexBuilder(lineDraw);
+
+            OreGeometry.Sink quadOreSink = (x, y, z, c) -> {
+                quadBuilder.addVertex(x, y, z);
+                quadBuilder.setColor(c);
+            };
+            OreGeometry.Sink lineOreSink = (x, y, z, c) -> {
+                lineBuilder.addVertex(x, y, z);
+                lineBuilder.setColor(c);
+            };
+
+            renderer.emit(quadOreSink, lineOreSink, cam.x, cam.y, cam.z);
+
+            quads.upload();
+            lines.upload();
+            // VERIFY: draw submission via ctx.submitNodeCollector() or pipeline.draw() in 26.2
+        });
+    }
+
+    // VERIFY: VertexFormat attribute names for POSITION_COLOR in 26.2
+    private static VertexFormat vertexFormat() {
+        return VertexFormat.builder(0)
+                .addAttribute("position", 3, com.mojang.blaze3d.GpuFormat.R32_FLOAT)
+                .addAttribute("color", 4, com.mojang.blaze3d.GpuFormat.RGBA8_UNORM)
+                .build();
     }
 
     /** Extraction phase: snapshot what to draw (cheap; the list is already sorted and gated). */

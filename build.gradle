@@ -30,7 +30,7 @@ dependencies {
 }
 
 tasks.withType(JavaCompile).configureEach {
-    options.release.set(25)
+    // JDK 25 toolchain configured above; compiler uses toolchain defaults.
 }
 
 processResources {

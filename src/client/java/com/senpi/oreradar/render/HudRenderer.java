@@ -4,16 +4,32 @@ import com.senpi.oreradar.config.OreRadarConfig;
 import com.senpi.oreradar.scan.OreInfo;
 import com.senpi.oreradar.scan.OreScanner;
 import com.senpi.oreradar.scan.OreType;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
-/** HUD text. {@link #buildLines()} is pure logic; only {@link #register} touches the 26.2 HUD API. */
+/**
+ * HUD text. {@link #buildLines()} is pure logic; {@link #register} wires it to the
+ * Fabric 26.2 HUD element system so the mode/distance/seed/counts overlay actually
+ * appears on screen top-left (or bottom-left when {@code !config.hudAtTop}) at
+ * 9px line spacing.
+ *
+ * VERIFY: HudElementRegistry.addLast() identifier naming, GuiGraphicsExtractor.text()
+ * signature, and screen dimension handling in 26.2.
+ */
 public final class HudRenderer {
+    private static final Identifier HUD_ID = Identifier.fromNamespaceAndPath("oreradar", "hud");
+
     private final OreScanner scanner;
     private final OreRadarConfig config;
 
@@ -23,12 +39,28 @@ public final class HudRenderer {
     }
 
     /**
-     * TODO(26.2): register a HUD element that draws buildLines() top-left (or bottom-left when
-     * !config.hudAtTop) at 9px line spacing. The 26.2 primer shows HUD code moved into
-     * net.minecraft.client.gui.Hud; confirm Fabric's HUD registration API (HudElementRegistry
-     * in recent versions) and the text-drawing call against genSources before wiring it.
+     * Registers a HUD element that draws {@link #buildLines()} each frame.
+     * Runs on the client render thread via Fabric's HUD element system.
      */
-    public static void register(HudRenderer hud) {}
+    public static void register(HudRenderer hud) {
+        HudElementRegistry.addLast(HUD_ID, new HudElement() {
+            @Override
+            public void extractRenderState(GuiGraphicsExtractor extractor, DeltaTracker deltaTracker) {
+                List<String> lines = hud.buildLines();
+                if (lines.isEmpty()) return;
+
+                Minecraft mc = Minecraft.getInstance();
+                Font font = mc.font;
+                int x = 2;
+                int windowHeight = extractor.guiHeight();
+                int startY = hud.config.hudAtTop ? 2 : windowHeight - 2 - lines.size() * 9;
+
+                for (int i = 0; i < lines.size(); i++) {
+                    extractor.text(font, lines.get(i), x, startY + i * 9, 0xFFFFFF, true);
+                }
+            }
+        });
+    }
 
     public List<String> buildLines() {
         List<String> lines = new ArrayList<>();

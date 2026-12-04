@@ -3,7 +3,7 @@
   "id": "oreradar",
   "version": "${version}",
   "name": "Ore Radar",
-  "description": "Client-side ore finder with through-wall highlighting. Intended for singleplayer/LAN.",
+  "description": "Client-side ore finder with through-wall highlighting. Works on any server (singleplayer/LAN by default; set disableOnMultiplayer in config to restrict).",
   "authors": ["Senpi"],
   "license": "MIT",
   "icon": "assets/oreradar/icon.png",

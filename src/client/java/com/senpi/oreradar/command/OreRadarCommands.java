@@ -2,15 +2,19 @@ package com.senpi.oreradar.command;
 
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.CommandDispatcher;
+import net.minecraft.client.Minecraft;
+import net.minecraft.commands.CommandBuildContext;
 import com.senpi.oreradar.OreRadarClient;
 import com.senpi.oreradar.config.OreRadarConfig;
 import com.senpi.oreradar.scan.OreInfo;
 import com.senpi.oreradar.scan.OreType;
 import com.senpi.oreradar.scan.SeedParser;
 import com.senpi.oreradar.scan.WorldKey;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.network.chat.Component;
 
@@ -18,8 +22,8 @@ import java.util.EnumMap;
 import java.util.Map;
 import java.util.OptionalLong;
 
-import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.argument;
-import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 
 /** /oreradar client commands. */
 public final class OreRadarCommands {
@@ -83,7 +87,10 @@ public final class OreRadarCommands {
         String key = WorldKey.current();
         if (key == null) return reply(ctx, "Join a world or server first");
         Long seed = OreRadarClient.getConfig().getSeed(key);
-        return reply(ctx, seed == null ? "No seed saved for " + key : "Seed for " + key + ": " + seed);
+        if (seed == null) return reply(ctx, "No seed saved for " + key);
+        boolean multiplayer = Minecraft.getInstance().getSingleplayerServer() == null;
+        return reply(ctx, "Seed for " + key + ": " + seed +
+                (multiplayer ? " (multiplayer seed mode: best-effort client-side generation; feature ores may be missing)" : ""));
     }
 
     private static int setSeed(CommandContext<FabricClientCommandSource> ctx) {
@@ -94,7 +101,9 @@ public final class OreRadarCommands {
         OreRadarClient.getConfig().setSeed(key, seed.getAsLong());
         OreRadarClient.saveConfig();
         OreRadarClient.getScanner().forceRescanNow();
-        return reply(ctx, "Seed saved for " + key + ": " + seed.getAsLong());
+        boolean multiplayer = Minecraft.getInstance().getSingleplayerServer() == null;
+        return reply(ctx, "Seed saved for " + key + ": " + seed.getAsLong() +
+                (multiplayer ? " — multiplayer seed mode is best-effort client-side generation; feature-placed ores (coal, iron, diamond, etc.) may not appear. Use /oreradar mode loaded for client-visible ores." : ""));
     }
 
     private static int clearSeed(CommandContext<FabricClientCommandSource> ctx) {

@@ -24,7 +24,9 @@ public final class OreRadarConfig {
     public static final int DISTANCE_DEFAULT = 64;
 
     public boolean enabled = true;
-    public boolean disableOnMultiplayer = true;
+    /** When true, scanning/rendering is disabled on multiplayer servers (singleplayer/LAN only).
+     *  Default is false now so Ore Radar works on any server. Set to true in oreradar.json to opt back in. */
+    public boolean disableOnMultiplayer = false;
     public boolean seedMode = true;
     public int distance = DISTANCE_DEFAULT;    // blocks, [8, 256]
     public boolean limitY = false;             // when true, only scan [yMin, yMax]
